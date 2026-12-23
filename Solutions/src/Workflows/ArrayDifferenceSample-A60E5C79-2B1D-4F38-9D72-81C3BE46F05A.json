@@ -1,0 +1,118 @@
+{
+  "properties": {
+    "connectionReferences": {},
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        }
+      },
+      "triggers": {
+        "manual": {
+          "type": "Request",
+          "kind": "Button",
+          "inputs": {
+            "schema": {
+              "type": "object",
+              "properties": {},
+              "required": []
+            }
+          }
+        }
+      },
+      "actions": {
+        "Before": {
+          "runAfter": {},
+          "type": "Compose",
+          "inputs": [
+            {
+              "Key": "Key001",
+              "Value": "Value001"
+            },
+            {
+              "Key": "Key002",
+              "Value": "Value002"
+            },
+            {
+              "Key": "Key003",
+              "Value": "Value003"
+            },
+            {
+              "Key": "Key004",
+              "Value": "Value004"
+            },
+            {
+              "Key": "Key005",
+              "Value": "Value005"
+            }
+          ]
+        },
+        "After": {
+          "runAfter": {},
+          "type": "Compose",
+          "inputs": [
+            {
+              "Key": "Key001",
+              "Value": "Value001"
+            },
+            {
+              "Key": "Key002",
+              "Value": "Value002"
+            },
+            {
+              "Key": "Key003",
+              "Value": "Value003"
+            },
+            {
+              "Key": "Key004",
+              "Value": "Value104"
+            },
+            {
+              "Key": "Key006",
+              "Value": "Value006"
+            }
+          ]
+        },
+        "差分比較": {
+          "runAfter": {
+            "Before": [
+              "Succeeded"
+            ],
+            "After": [
+              "Succeeded"
+            ]
+          },
+          "type": "Workflow",
+          "inputs": {
+            "host": {
+              "workflowReferenceName": "3b8d2f14-90c7-4e5a-8a61-d4f7025be9c3"
+            },
+            "body": {
+              "text": "@{string(outputs('Before'))}",
+              "text_1": "@{string(outputs('After'))}",
+              "text_2": "Key"
+            }
+          }
+        },
+        "結果の解析": {
+          "runAfter": {
+            "差分比較": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose",
+          "inputs": "@json(body('差分比較')?['result'])"
+        }
+      },
+      "outputs": {}
+    }
+  },
+  "schemaVersion": "1.0.0.0"
+}

@@ -1,0 +1,679 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_office365": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_sharedoffice365_arraydiff"
+        },
+        "api": {
+          "name": "shared_office365"
+        }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        },
+        "差分比較 管理者のメール (ya_arraydiff_adminmail)": {
+          "defaultValue": "なし",
+          "type": "String",
+          "metadata": {
+            "schemaName": "ya_arraydiff_adminmail",
+            "description": "差分比較のフローが失敗したときの通知の宛先。「なし」にすると通知しない"
+          }
+        }
+      },
+      "triggers": {
+        "manual": {
+          "type": "Request",
+          "kind": "Button",
+          "inputs": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "title": "Before",
+                  "type": "string",
+                  "x-ms-dynamically-added": true,
+                  "description": "変更前の配列 (JSON)",
+                  "x-ms-content-hint": "TEXT"
+                },
+                "text_1": {
+                  "title": "After",
+                  "type": "string",
+                  "x-ms-dynamically-added": true,
+                  "description": "変更後の配列 (JSON)",
+                  "x-ms-content-hint": "TEXT"
+                },
+                "text_2": {
+                  "title": "Key",
+                  "type": "string",
+                  "x-ms-dynamically-added": true,
+                  "description": "要素を対応付けるキーの名前",
+                  "x-ms-content-hint": "TEXT"
+                }
+              },
+              "required": [
+                "text",
+                "text_1",
+                "text_2"
+              ]
+            }
+          }
+        }
+      },
+      "actions": {
+        "比較": {
+          "runAfter": {},
+          "type": "Scope",
+          "actions": {
+            "Before": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "@json(triggerBody()?['text'])"
+            },
+            "After": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "@json(triggerBody()?['text_1'])"
+            },
+            "BeforeのKey列のみ選択": {
+              "runAfter": {
+                "Before": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@outputs('Before')",
+                "select": "@item()?[triggerBody()?['text_2']]"
+              }
+            },
+            "AfterのKey列のみ選択": {
+              "runAfter": {
+                "After": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@outputs('After')",
+                "select": "@item()?[triggerBody()?['text_2']]"
+              }
+            },
+            "キーの確認": {
+              "runAfter": {
+                "BeforeのKey列のみ選択": [
+                  "Succeeded"
+                ],
+                "AfterのKey列のみ選択": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "description": "キーの重複と欠落を調べる",
+              "expression": {
+                "or": [
+                  {
+                    "equals": [
+                      "@contains(body('BeforeのKey列のみ選択'), null)",
+                      true
+                    ]
+                  },
+                  {
+                    "equals": [
+                      "@contains(body('AfterのKey列のみ選択'), null)",
+                      true
+                    ]
+                  },
+                  {
+                    "not": {
+                      "equals": [
+                        "@length(body('BeforeのKey列のみ選択'))",
+                        "@length(union(body('BeforeのKey列のみ選択'), body('BeforeのKey列のみ選択')))"
+                      ]
+                    }
+                  },
+                  {
+                    "not": {
+                      "equals": [
+                        "@length(body('AfterのKey列のみ選択'))",
+                        "@length(union(body('AfterのKey列のみ選択'), body('AfterのKey列のみ選択')))"
+                      ]
+                    }
+                  }
+                ]
+              },
+              "actions": {
+                "キーの誤りを応答する": {
+                  "runAfter": {},
+                  "type": "Response",
+                  "kind": "PowerApp",
+                  "inputs": {
+                    "statusCode": 400,
+                    "body": {
+                      "result": "",
+                      "added": 0,
+                      "removed": 0,
+                      "changed": 0,
+                      "message": "キーがない要素か、キーが重複している要素があります。"
+                    },
+                    "schema": {
+                      "type": "object",
+                      "properties": {
+                        "result": {
+                          "title": "result",
+                          "x-ms-dynamically-added": true,
+                          "type": "string"
+                        },
+                        "added": {
+                          "title": "added",
+                          "x-ms-dynamically-added": true,
+                          "type": "number"
+                        },
+                        "removed": {
+                          "title": "removed",
+                          "x-ms-dynamically-added": true,
+                          "type": "number"
+                        },
+                        "changed": {
+                          "title": "changed",
+                          "x-ms-dynamically-added": true,
+                          "type": "number"
+                        },
+                        "message": {
+                          "title": "message",
+                          "x-ms-dynamically-added": true,
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                },
+                "キーの誤りの通知先の確認": {
+                  "runAfter": {
+                    "キーの誤りを応答する": [
+                      "Succeeded",
+                      "Failed"
+                    ]
+                  },
+                  "type": "If",
+                  "expression": {
+                    "contains": [
+                      "@parameters('差分比較 管理者のメール (ya_arraydiff_adminmail)')",
+                      "@@"
+                    ]
+                  },
+                  "actions": {
+                    "キーの誤りを管理者に通知する": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_office365",
+                          "operationId": "SendEmailV2",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                        },
+                        "parameters": {
+                          "emailMessage/To": "@parameters('差分比較 管理者のメール (ya_arraydiff_adminmail)')",
+                          "emailMessage/Subject": "[差分比較] フローが失敗しました",
+                          "emailMessage/Body": "<p>フロー「差分比較」の実行に失敗しました。</p><p>キーがない要素か、キーが重複している要素があります。</p><p><a href=\"https://make.powerautomate.com/environments/@{workflow()?['tags']?['environmentName']}/flows/@{workflow()?['name']}/runs/@{workflow()?['run']?['name']}\">実行の詳細</a></p>"
+                        },
+                        "authentication": {
+                          "type": "Raw",
+                          "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']"
+                        }
+                      }
+                    }
+                  },
+                  "else": {
+                    "actions": {}
+                  }
+                },
+                "キーの誤りで終了する": {
+                  "runAfter": {
+                    "キーの誤りの通知先の確認": [
+                      "Succeeded",
+                      "Failed",
+                      "Skipped",
+                      "TimedOut"
+                    ]
+                  },
+                  "type": "Terminate",
+                  "inputs": {
+                    "runStatus": "Failed",
+                    "runError": {
+                      "message": "キーがない要素か、キーが重複している要素があります。"
+                    }
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "追加対象": {
+              "runAfter": {
+                "キーの確認": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@outputs('After')",
+                "where": "@not(contains(body('BeforeのKey列のみ選択'), item()?[triggerBody()?['text_2']]))"
+              }
+            },
+            "削除対象": {
+              "runAfter": {
+                "キーの確認": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@outputs('Before')",
+                "where": "@not(contains(body('AfterのKey列のみ選択'), item()?[triggerBody()?['text_2']]))"
+              }
+            },
+            "変更対象": {
+              "runAfter": {
+                "追加対象": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "description": "キーが両方にあり、内容が Before のどの要素とも一致しないもの",
+              "inputs": {
+                "from": "@outputs('After')",
+                "where": "@and(contains(body('BeforeのKey列のみ選択'), item()?[triggerBody()?['text_2']]), not(contains(outputs('Before'), item())))"
+              }
+            },
+            "変更対象のKey列のみ選択": {
+              "runAfter": {
+                "変更対象": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@body('変更対象')",
+                "select": "@item()?[triggerBody()?['text_2']]"
+              }
+            },
+            "変更前の要素": {
+              "runAfter": {
+                "変更対象のKey列のみ選択": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@outputs('Before')",
+                "where": "@contains(body('変更対象のKey列のみ選択'), item()?[triggerBody()?['text_2']])"
+              }
+            },
+            "変更前をキーの順に並べ替える": {
+              "runAfter": {
+                "変更前の要素": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@sort(body('変更前の要素'), triggerBody()?['text_2'])"
+            },
+            "変更後をキーの順に並べ替える": {
+              "runAfter": {
+                "変更前の要素": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@sort(body('変更対象'), triggerBody()?['text_2'])"
+            },
+            "変更前と変更後の組": {
+              "runAfter": {
+                "変更前をキーの順に並べ替える": [
+                  "Succeeded"
+                ],
+                "変更後をキーの順に並べ替える": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@range(0, length(body('変更対象')))",
+                "select": {
+                  "before": "@outputs('変更前をキーの順に並べ替える')[item()]",
+                  "after": "@outputs('変更後をキーの順に並べ替える')[item()]"
+                }
+              }
+            },
+            "組の誤り": {
+              "runAfter": {
+                "変更前と変更後の組": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@body('変更前と変更後の組')",
+                "where": "@not(equals(item()?['before']?[triggerBody()?['text_2']], item()?['after']?[triggerBody()?['text_2']]))"
+              }
+            },
+            "組の確認": {
+              "runAfter": {
+                "組の誤り": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": {
+                "greater": [
+                  "@length(body('組の誤り'))",
+                  0
+                ]
+              },
+              "actions": {
+                "対応付けの誤りを応答する": {
+                  "runAfter": {},
+                  "type": "Response",
+                  "kind": "PowerApp",
+                  "inputs": {
+                    "statusCode": 400,
+                    "body": {
+                      "result": "",
+                      "added": 0,
+                      "removed": 0,
+                      "changed": 0,
+                      "message": "変更前と変更後を対応付けられません。大文字と小文字だけが異なるキーがないか確認してください。"
+                    },
+                    "schema": {
+                      "type": "object",
+                      "properties": {
+                        "result": {
+                          "title": "result",
+                          "x-ms-dynamically-added": true,
+                          "type": "string"
+                        },
+                        "added": {
+                          "title": "added",
+                          "x-ms-dynamically-added": true,
+                          "type": "number"
+                        },
+                        "removed": {
+                          "title": "removed",
+                          "x-ms-dynamically-added": true,
+                          "type": "number"
+                        },
+                        "changed": {
+                          "title": "changed",
+                          "x-ms-dynamically-added": true,
+                          "type": "number"
+                        },
+                        "message": {
+                          "title": "message",
+                          "x-ms-dynamically-added": true,
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                },
+                "対応付けの誤りの通知先の確認": {
+                  "runAfter": {
+                    "対応付けの誤りを応答する": [
+                      "Succeeded",
+                      "Failed"
+                    ]
+                  },
+                  "type": "If",
+                  "expression": {
+                    "contains": [
+                      "@parameters('差分比較 管理者のメール (ya_arraydiff_adminmail)')",
+                      "@@"
+                    ]
+                  },
+                  "actions": {
+                    "対応付けの誤りを管理者に通知する": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_office365",
+                          "operationId": "SendEmailV2",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                        },
+                        "parameters": {
+                          "emailMessage/To": "@parameters('差分比較 管理者のメール (ya_arraydiff_adminmail)')",
+                          "emailMessage/Subject": "[差分比較] フローが失敗しました",
+                          "emailMessage/Body": "<p>フロー「差分比較」の実行に失敗しました。</p><p>変更前と変更後を対応付けられません。大文字と小文字だけが異なるキーがないか確認してください。</p><p><a href=\"https://make.powerautomate.com/environments/@{workflow()?['tags']?['environmentName']}/flows/@{workflow()?['name']}/runs/@{workflow()?['run']?['name']}\">実行の詳細</a></p>"
+                        },
+                        "authentication": {
+                          "type": "Raw",
+                          "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']"
+                        }
+                      }
+                    }
+                  },
+                  "else": {
+                    "actions": {}
+                  }
+                },
+                "対応付けの誤りで終了する": {
+                  "runAfter": {
+                    "対応付けの誤りの通知先の確認": [
+                      "Succeeded",
+                      "Failed",
+                      "Skipped",
+                      "TimedOut"
+                    ]
+                  },
+                  "type": "Terminate",
+                  "inputs": {
+                    "runStatus": "Failed",
+                    "runError": {
+                      "message": "変更前と変更後を対応付けられません。大文字と小文字だけが異なるキーがないか確認してください。"
+                    }
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "結果": {
+              "runAfter": {
+                "組の確認": [
+                  "Succeeded"
+                ],
+                "削除対象": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": {
+                "added": "@body('追加対象')",
+                "removed": "@body('削除対象')",
+                "changed": "@body('変更前と変更後の組')"
+              }
+            }
+          }
+        },
+        "PowerApp_または_Flow_に応答する": {
+          "runAfter": {
+            "比較": [
+              "Succeeded"
+            ]
+          },
+          "type": "Response",
+          "kind": "PowerApp",
+          "inputs": {
+            "statusCode": 200,
+            "body": {
+              "result": "@{string(outputs('結果'))}",
+              "added": "@length(body('追加対象'))",
+              "removed": "@length(body('削除対象'))",
+              "changed": "@length(body('変更対象'))",
+              "message": ""
+            },
+            "schema": {
+              "type": "object",
+              "properties": {
+                "result": {
+                  "title": "result",
+                  "x-ms-dynamically-added": true,
+                  "type": "string"
+                },
+                "added": {
+                  "title": "added",
+                  "x-ms-dynamically-added": true,
+                  "type": "number"
+                },
+                "removed": {
+                  "title": "removed",
+                  "x-ms-dynamically-added": true,
+                  "type": "number"
+                },
+                "changed": {
+                  "title": "changed",
+                  "x-ms-dynamically-added": true,
+                  "type": "number"
+                },
+                "message": {
+                  "title": "message",
+                  "x-ms-dynamically-added": true,
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "失敗したときの処理": {
+          "runAfter": {
+            "比較": [
+              "Failed",
+              "TimedOut"
+            ]
+          },
+          "type": "Scope",
+          "actions": {
+            "失敗を応答する": {
+              "runAfter": {},
+              "type": "Response",
+              "kind": "PowerApp",
+              "inputs": {
+                "statusCode": 400,
+                "body": {
+                  "result": "",
+                  "added": 0,
+                  "removed": 0,
+                  "changed": 0,
+                  "message": "比較に失敗しました。Before と After が JSON の配列か確認してください。"
+                },
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "title": "result",
+                      "x-ms-dynamically-added": true,
+                      "type": "string"
+                    },
+                    "added": {
+                      "title": "added",
+                      "x-ms-dynamically-added": true,
+                      "type": "number"
+                    },
+                    "removed": {
+                      "title": "removed",
+                      "x-ms-dynamically-added": true,
+                      "type": "number"
+                    },
+                    "changed": {
+                      "title": "changed",
+                      "x-ms-dynamically-added": true,
+                      "type": "number"
+                    },
+                    "message": {
+                      "title": "message",
+                      "x-ms-dynamically-added": true,
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "失敗の通知先の確認": {
+              "runAfter": {
+                "失敗を応答する": [
+                  "Succeeded",
+                  "Failed"
+                ]
+              },
+              "type": "If",
+              "expression": {
+                "contains": [
+                  "@parameters('差分比較 管理者のメール (ya_arraydiff_adminmail)')",
+                  "@@"
+                ]
+              },
+              "actions": {
+                "失敗を管理者に通知する": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_office365",
+                      "operationId": "SendEmailV2",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                    },
+                    "parameters": {
+                      "emailMessage/To": "@parameters('差分比較 管理者のメール (ya_arraydiff_adminmail)')",
+                      "emailMessage/Subject": "[差分比較] フローが失敗しました",
+                      "emailMessage/Body": "<p>フロー「差分比較」の実行に失敗しました。</p><p>比較に失敗しました。Before と After が JSON の配列か確認してください。</p><p><a href=\"https://make.powerautomate.com/environments/@{workflow()?['tags']?['environmentName']}/flows/@{workflow()?['name']}/runs/@{workflow()?['run']?['name']}\">実行の詳細</a></p>"
+                    },
+                    "authentication": {
+                      "type": "Raw",
+                      "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']"
+                    }
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "失敗で終了する": {
+              "runAfter": {
+                "失敗の通知先の確認": [
+                  "Succeeded",
+                  "Failed",
+                  "Skipped",
+                  "TimedOut"
+                ]
+              },
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Failed",
+                "runError": {
+                  "message": "比較に失敗しました。Before と After が JSON の配列か確認してください。"
+                }
+              }
+            }
+          }
+        }
+      },
+      "outputs": {}
+    }
+  },
+  "schemaVersion": "1.0.0.0"
+}
